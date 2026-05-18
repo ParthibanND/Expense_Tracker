@@ -4,12 +4,29 @@ import 'analytics_page.dart';
 import 'recurring_page.dart';
 import '../services/sms_parser_service.dart';
 import '../services/hive_service.dart';
+import '../services/notification_handler.dart';
 import 'package:flutter/foundation.dart';
-import 'dart:io' show Platform;
-import 'package:flutter_notification_listener/flutter_notification_listener.dart';
 
-class MorePage extends StatelessWidget {
+class MorePage extends StatefulWidget {
   const MorePage({super.key});
+
+  @override
+  State<MorePage> createState() => _MorePageState();
+}
+
+class _MorePageState extends State<MorePage> {
+  bool _hasNotifAccess = true; // assume true until checked
+
+  @override
+  void initState() {
+    super.initState();
+    _checkAccess();
+  }
+
+  Future<void> _checkAccess() async {
+    final ok = await NotificationHandler.hasNotificationAccess();
+    if (mounted) setState(() => _hasNotifAccess = ok);
+  }
 
   void _navigateTo(BuildContext context, Widget page) {
     Navigator.of(context).push(
@@ -51,41 +68,15 @@ class MorePage extends StatelessWidget {
                   const SnackBar(content: Text('No transaction detected in this text.')),
                 );
               } else {
-                showDialog(
-                  context: context,
-                  builder: (ctx2) => AlertDialog(
-                    title: const Text('Detection Result'),
-                    content: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _resultRow('Amount:', '₹${result.amount}'),
-                        _resultRow('Merchant:', result.note),
-                        _resultRow('Mode:', result.paymentMethod),
-                      ],
-                    ),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(ctx2), child: const Text('Got it')),
-                    ],
-                  ),
+                NotificationHandler.showExpenseNotification(result);
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Notification triggered successfully!')),
                 );
               }
             },
             child: const Text('Test Pattern'),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _resultRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-          const SizedBox(width: 8),
-          Text(value, style: const TextStyle(fontSize: 14, color: Colors.blue)),
         ],
       ),
     );
@@ -108,6 +99,69 @@ class MorePage extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            // ── Notification Access Warning ──────────────────────────
+            if (!_hasNotifAccess)
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFFBBF24), width: 1),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.warning_amber_rounded,
+                        color: Color(0xFFD97706), size: 28),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Notification Access Required',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF92400E),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Enable Notification Access so the app can detect bank SMS notifications automatically.',
+                            style: TextStyle(fontSize: 12, color: Color(0xFFB45309)),
+                          ),
+                          const SizedBox(height: 8),
+                          GestureDetector(
+                            onTap: () async {
+                              await NotificationHandler.openNotificationAccessSettings();
+                              // Re-check after user returns
+                              Future.delayed(const Duration(seconds: 1), _checkAccess);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFD97706),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Text(
+                                'Open Settings',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
             _buildMoreTile(
               context,
               icon: Icons.person,
@@ -132,25 +186,6 @@ class MorePage extends StatelessWidget {
               onTap: () => _navigateTo(context, const RecurringPage()),
             ),
             const SizedBox(height: 12),
-            if (!kIsWeb && Platform.isAndroid) ...[
-              _buildMoreTile(
-                context,
-                icon: Icons.notifications_active,
-                title: 'Notification Access',
-                subtitle: 'Check if auto-tracking is enabled',
-                onTap: () async {
-                  bool? has = await NotificationsListener.hasPermission;
-                  if (has == false) {
-                    await NotificationsListener.openPermissionSettings();
-                  } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Notification Access is Enabled!')),
-                    );
-                  }
-                },
-              ),
-              const SizedBox(height: 12),
-            ],
             _buildMoreTile(
               context,
               icon: Icons.bug_report,
@@ -226,4 +261,7 @@ class MorePage extends StatelessWidget {
       ),
     );
   }
+
+
 }
+

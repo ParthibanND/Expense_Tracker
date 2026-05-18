@@ -1,5 +1,6 @@
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
+import 'package:flutter/foundation.dart';
 import '../models/expense.dart';
 import '../models/budget.dart';
 import '../models/user.dart';
@@ -11,21 +12,33 @@ class HiveService {
   static const String userBox = 'user';
   static const String settingsBox = 'settings';
   static const String recurringBox = 'recurring_expenses';
+  static const String pendingBox = 'pending_expenses';
 
   // Initialize Hive and register adapters
   static Future<void> initializeHive() async {
     await Hive.initFlutter();
 
-    Hive.registerAdapter(ExpenseAdapter());
-    Hive.registerAdapter(BudgetAdapter());
-    Hive.registerAdapter(UserAdapter());
-    Hive.registerAdapter(RecurringExpenseAdapter());
+    // Only register adapters if they haven't been registered yet
+    if (!Hive.isAdapterRegistered(0)) {
+      Hive.registerAdapter(ExpenseAdapter());
+    }
+    if (!Hive.isAdapterRegistered(1)) {
+      Hive.registerAdapter(BudgetAdapter());
+    }
+    if (!Hive.isAdapterRegistered(2)) {
+      Hive.registerAdapter(UserAdapter());
+    }
+    if (!Hive.isAdapterRegistered(3)) {
+      Hive.registerAdapter(RecurringExpenseAdapter());
+    }
 
-    await Hive.openBox<Expense>(expensesBox);
-    await Hive.openBox<Budget>(budgetsBox);
-    await Hive.openBox<User>(userBox);
-    await Hive.openBox(settingsBox);
-    await Hive.openBox<RecurringExpense>(recurringBox);
+    // Open boxes only if they're not already open
+    if (!Hive.isBoxOpen(expensesBox)) await Hive.openBox<Expense>(expensesBox);
+    if (!Hive.isBoxOpen(budgetsBox)) await Hive.openBox<Budget>(budgetsBox);
+    if (!Hive.isBoxOpen(userBox)) await Hive.openBox<User>(userBox);
+    if (!Hive.isBoxOpen(settingsBox)) await Hive.openBox(settingsBox);
+    if (!Hive.isBoxOpen(recurringBox)) await Hive.openBox<RecurringExpense>(recurringBox);
+    if (!Hive.isBoxOpen(pendingBox)) await Hive.openBox<Expense>(pendingBox);
 
     await processDueRecurringExpenses();
     await _initializeDefaultData();
@@ -327,6 +340,55 @@ class HiveService {
   static Stream<dynamic> watchExpenses() => Hive.box<Expense>(expensesBox).watch();
   static Stream<dynamic> watchBudgets() => Hive.box<Budget>(budgetsBox).watch();
   static Stream<dynamic> watchUser() => Hive.box<User>(userBox).watch();
+
+  // ============ PENDING EXPENSES (SMS-detected, deferred with "Later") ============
+
+  static List<Expense> getAllPendingExpenses() =>
+      Hive.isBoxOpen(pendingBox)
+          ? Hive.box<Expense>(pendingBox).values.toList()
+          : [];
+
+  static Future<void> savePendingExpense(Expense expense) async {
+    try {
+      if (!Hive.isBoxOpen(pendingBox)) {
+        await Hive.openBox<Expense>(pendingBox);
+      }
+      final box = Hive.box<Expense>(pendingBox);
+      await box.put(expense.id, expense);
+      debugPrint('[HiveService] Pending expense saved: ${expense.id}');
+      // Note: Don't call compact() here as it doesn't trigger watch() stream events
+      // Hive will handle optimization in the background
+    } catch (e) {
+      debugPrint('[HiveService] Error saving pending expense: $e');
+      rethrow;
+    }
+  }
+
+  static Future<void> deletePendingExpense(String id) async {
+    if (!Hive.isBoxOpen(pendingBox)) return;
+    await Hive.box<Expense>(pendingBox).delete(id);
+  }
+
+  static Stream<dynamic> watchPendingExpenses() {
+    if (!Hive.isBoxOpen(pendingBox)) return const Stream.empty();
+    return Hive.box<Expense>(pendingBox).watch();
+  }
+
+  // Debug method to verify pending expenses
+  static void debugLogPendingExpenses() {
+    if (!Hive.isBoxOpen(pendingBox)) {
+      debugPrint('[HiveService] Pending box is NOT open');
+      return;
+    }
+    final box = Hive.box<Expense>(pendingBox);
+    final pending = box.values.toList();
+    debugPrint('[HiveService] ========== PENDING EXPENSES DEBUG ==========');
+    debugPrint('[HiveService] Total pending: ${pending.length}');
+    for (var expense in pending) {
+      debugPrint('[HiveService]   - ID: ${expense.id}, Amount: ₹${expense.amount}, Date: ${expense.date}');
+    }
+    debugPrint('[HiveService] =============================================');
+  }
 
   // ============ UTILITY ============
 

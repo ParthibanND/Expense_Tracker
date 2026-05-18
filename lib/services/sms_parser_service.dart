@@ -16,8 +16,8 @@ class SmsParserService {
       'verification', 'code', 'requested', 'declined', 'failed'
     ];
     
-    bool isDebit = debitKeywords.any((kw) => lowerText.contains(kw));
-    bool isIgnore = ignoreKeywords.any((kw) => lowerText.contains(kw));
+    bool isDebit = debitKeywords.any((kw) => RegExp(r'\b' + kw + r'\b').hasMatch(lowerText));
+    bool isIgnore = ignoreKeywords.any((kw) => RegExp(r'\b' + kw + r'\b').hasMatch(lowerText));
     
     if (!isDebit || isIgnore) return null;
 

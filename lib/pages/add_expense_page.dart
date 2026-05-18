@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../services/hive_service.dart';
 import '../models/expense.dart';
-
 import '../utils/category_utils.dart';
 
 class AddExpensePage extends StatefulWidget {
-  const AddExpensePage({super.key});
+  /// Optional pre-filled expense from an SMS-detected notification.
+  final Expense? prefill;
+
+  const AddExpensePage({super.key, this.prefill});
 
   @override
   State<AddExpensePage> createState() => _AddExpensePageState();
@@ -19,6 +21,17 @@ class _AddExpensePageState extends State<AddExpensePage> {
   bool _isSubmitting = false;
   String? _successMessage;
   String? _errorMessage;
+  bool _isPrefilled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.prefill != null) {
+      _isPrefilled = true;
+      _amountController.text = widget.prefill!.amount.toStringAsFixed(2);
+      _descriptionController.text = widget.prefill!.note;
+    }
+  }
 
   @override
   void dispose() {
@@ -71,7 +84,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
       }
 
       final newExpense = Expense(
-        id: const Uuid().v4(),
+        id: widget.prefill?.id ?? const Uuid().v4(),
         amount: amount,
         category: actualCategory,
         note: _descriptionController.text.trim().isEmpty
@@ -82,6 +95,11 @@ class _AddExpensePageState extends State<AddExpensePage> {
       );
 
       await HiveService.addExpense(newExpense);
+
+      // If this was a pending (SMS-detected) expense, remove from inbox
+      if (widget.prefill != null) {
+        await HiveService.deletePendingExpense(widget.prefill!.id);
+      }
 
       setState(() {
         _successMessage = 'Expense saved successfully!';
@@ -142,14 +160,46 @@ class _AddExpensePageState extends State<AddExpensePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Add Expense',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
+              Row(
+                children: [
+                  if (widget.prefill != null)
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back, color: Colors.white),
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
+                  Text(
+                    widget.prefill != null
+                        ? 'Confirm Expense'
+                        : 'Add Expense',
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
               ),
+              if (widget.prefill != null)
+                Container(
+                  margin: const EdgeInsets.only(top: 8, bottom: 4),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.sms, color: Colors.white70, size: 16),
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Auto-detected from SMS',
+                        style:
+                            TextStyle(color: Colors.white70, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
               const SizedBox(height: 20),
               if (_successMessage != null)
                 Container(
@@ -248,7 +298,8 @@ class _AddExpensePageState extends State<AddExpensePage> {
                                 vertical: 14,
                               ),
                             ),
-                            enabled: !_isSubmitting,
+                            // Lock amount field when pre-filled from SMS
+                            enabled: !_isSubmitting && !_isPrefilled,
                           ),
                         ),
                       ],

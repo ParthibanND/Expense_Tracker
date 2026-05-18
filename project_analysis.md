@@ -18,6 +18,7 @@
 6.  **Advanced Utilities**:
     *   **Analytics Engine**: Pie charts, Bar charts (daily), and Line charts (monthly trends).
     *   **Recurring Engine**: Automated subscription/bill logging.
+    *   **Automated Expense Detection**: Real-time SMS and notification parsing to detect and categorize transactions automatically (Android).
     *   **Multi-Currency**: Global currency symbol customization.
     *   **Data Portability**: CSV export functionality for external accounting.
 
@@ -25,9 +26,9 @@
 
 ## Potential Bugs & UX Friction (Identified by Power User)
 
-1.  **Bottom Nav Clutter (UX Bug)**: 
-    *   *Issue*: 7 tabs in the bottom navigation bar is overwhelming and breaks standard mobile design patterns.
-    *   *Fix*: Move "Profile", "Recurring", and "Analytics" into a side drawer or a "More" menu to regain focus on core tasks (Home, Expenses, Add).
+1.  ~~**Bottom Nav Clutter (UX Bug)**~~ [FIXED]: 
+    *   *Issue*: 7 tabs in the bottom navigation bar was overwhelming.
+    *   *Resolution*: "Profile", "Recurring", and "Analytics" have been moved into a "More" menu to regain focus on core tasks (Home, Expenses, Add, Budget).
 2.  **The "Income" Gap**: 
     *   *Issue*: The app only tracks outflow. Users cannot see their actual "Net Balance" or "Savings Rate" because income isn't logged.
     *   *Fix*: Implement an "Income" transaction type and a "Balance" overview on the dashboard.
@@ -54,7 +55,7 @@
 *   **Transaction Splitting**: Split one $100 supermarket bill into $80 Food and $20 Household categories.
 
 ### 2. **Automation & Intelligence**
-*   **Smart Categorization (ML)**: Use simple text-matching or local ML to suggest categories based on previous descriptions.
+*   **Smart Categorization (ML)**: Upgrade the current basic text-matching SMS parser with local ML to suggest categories based on previous descriptions and broader transaction history.
 *   **OCR Receipt Scanning**: Allow users to take a photo of a receipt and automatically extract the amount/date/store.
 *   **Budget Alerts**: Push notifications when reaching 80% or 100% of a category limit.
 
