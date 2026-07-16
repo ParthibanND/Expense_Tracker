@@ -63,26 +63,6 @@ class _AddExpensePageState extends State<AddExpensePage> {
       // Create and save expense
       final actualCategory = _selectedCategory ?? 'Other';
 
-      // Duplicate detection
-      final recentExpenses = HiveService.getRecentExpenses(5);
-      final isDuplicate = recentExpenses.any((e) => 
-          e.amount == amount && 
-          e.category == actualCategory && 
-          DateTime.now().difference(e.date).inSeconds < 60);
-
-      if (isDuplicate) {
-        if (mounted) {
-          setState(() {
-            _errorMessage = 'Duplicate transaction detected.';
-            _isSubmitting = false;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Duplicate transaction detected (same amount & category within 60s).')),
-          );
-        }
-        return;
-      }
-
       final newExpense = Expense(
         id: widget.prefill?.id ?? const Uuid().v4(),
         amount: amount,

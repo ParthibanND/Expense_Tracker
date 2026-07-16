@@ -1,4 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:ui';
 import 'package:flutter_notification_listener/flutter_notification_listener.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:hive/hive.dart';
@@ -8,6 +12,7 @@ import 'dart:io' show Platform;
 import 'sms_parser_service.dart';
 import 'hive_service.dart';
 import 'app_notification_service.dart';
+import 'pending_expense_buffer.dart';
 import '../models/expense.dart';
 
 // ─── Global navigator key ─────────────────────────────────────────────────────
@@ -25,9 +30,16 @@ void notificationTapBackground(NotificationResponse response) async {
         // to prevent Hive concurrent file corruption and memory cache bugs.
         uiPort.send({'action': 'save_pending', 'payload': response.payload});
       } else {
-        // App is completely killed. Safe to open Hive directly here.
-        await HiveService.initializeHive();
-        await NotificationHandler._savePendingFromPayload(response.payload);
+        // App is completely killed — Hive cannot be safely opened in this
+        // background isolate (file locks, platform channel failures).  Instead,
+        // write the raw payload to a file buffer.  It will be picked up on next
+        // cold-start in main.dart → PendingExpenseBuffer.flushToHive().
+        final dir = Directory.systemTemp;
+        await PendingExpenseBuffer.appendPayload(
+          directory: dir,
+          payload: response.payload ?? '',
+        );
+        debugPrint('[NotificationHandler] App killed — buffered "Later" payload to file');
       }
     }
   } catch (e) {
@@ -51,6 +63,51 @@ class NotificationHandler {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
 
+  /// The ReceivePort that lives in the UI isolate.
+  /// Background isolates send 'save_pending' messages here so that Hive
+  /// writes happen in the correct isolate and the watch() stream fires.
+  static ReceivePort? _uiReceivePort;
+
+  /// Register (or re-register) the UI isolate port so the background
+  /// 'Later' handler can find it via IsolateNameServer.
+  static void registerUiIsolatePort() {
+    _uiReceivePort?.close();
+    IsolateNameServer.removePortNameMapping('ui_isolate_port');
+
+    _uiReceivePort = ReceivePort();
+    IsolateNameServer.registerPortWithName(
+        _uiReceivePort!.sendPort, 'ui_isolate_port');
+
+    _uiReceivePort!.listen((message) async {
+      if (message is Map && message['action'] == 'save_pending') {
+        debugPrint('[NotificationHandler] UI port received save_pending');
+        await _savePendingFromPayload(message['payload'] as String?);
+
+        // Nudge the watch() stream so PendingExpensesPage rebuilds
+        try {
+          final box = Hive.box<Expense>('pending_expenses');
+          final last = box.values.isNotEmpty ? box.values.last : null;
+          if (last != null) await box.put(last.id, last);
+        } catch (_) {}
+
+        // Show in-app snackbar
+        final ctx = appNavigatorKey?.currentContext;
+        if (ctx != null && ctx.mounted) {
+          AppNotificationService.showTopNotification(
+            ctx,
+            message: 'Saved to inbox',
+            actionLabel: 'View',
+            onAction: () {
+              appNavigatorKey?.currentState
+                  ?.pushNamed('/pending-expenses');
+            },
+          );
+        }
+      }
+    });
+    debugPrint('[NotificationHandler] UI isolate port registered');
+  }
+
   static Future<void> initializeLocalNotifications() async {
     try {
       const AndroidInitializationSettings initSettings =
@@ -70,6 +127,9 @@ class NotificationHandler {
 
   static Future<void> initialize() async {
     if (kIsWeb || !Platform.isAndroid) return;
+
+    // Register the UI port FIRST so background callbacks can find us
+    registerUiIsolatePort();
 
     await initializeLocalNotifications();
 
