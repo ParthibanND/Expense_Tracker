@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'dashboard.dart';
 import 'pages/add_expense_page.dart';
@@ -7,6 +8,7 @@ import 'pages/more_page.dart';
 import 'pages/pending_expenses_page.dart';
 import 'services/hive_service.dart';
 import 'services/notification_handler.dart';
+import 'services/pending_expense_buffer.dart';
 import 'models/expense.dart';
 
 // Global navigator key so notification callbacks can push routes
@@ -19,6 +21,12 @@ void main() async {
     debugPrint('[STARTUP] Initializing Hive...');
     await HiveService.initializeHive();
     debugPrint('[STARTUP] Hive initialized');
+
+    // Flush any "Later" expenses that were buffered to file while the
+    // app was completely killed (Hive can't be opened in background isolate).
+    debugPrint('[STARTUP] Flushing pending expense buffer...');
+    await PendingExpenseBuffer.flushToHive(Directory.systemTemp);
+    debugPrint('[STARTUP] Pending expense buffer flushed');
   } catch (e, st) {
     debugPrint('[ERROR] Hive init failed: $e\n$st');
   }

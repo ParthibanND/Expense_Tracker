@@ -1,10 +1,45 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../services/hive_service.dart';
 import '../models/expense.dart';
 import '../utils/category_utils.dart';
 
-class PendingExpensesPage extends StatelessWidget {
+class PendingExpensesPage extends StatefulWidget {
   const PendingExpensesPage({super.key});
+
+  @override
+  State<PendingExpensesPage> createState() => _PendingExpensesPageState();
+}
+
+class _PendingExpensesPageState extends State<PendingExpensesPage> {
+  late List<Expense> _pending;
+  StreamSubscription<dynamic>? _subscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _pending = _loadPending();
+    _subscription = HiveService.watchPendingExpenses().listen((_) {
+      if (mounted) {
+        setState(() {
+          _pending = _loadPending();
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  List<Expense> _loadPending() {
+    final list = HiveService.getAllPendingExpenses();
+    list.sort((a, b) => b.date.compareTo(a.date));
+    return list;
+  }
 
   String _timeAgo(DateTime date) {
     final diff = DateTime.now().difference(date);
@@ -27,14 +62,8 @@ class PendingExpensesPage extends StatelessWidget {
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-      body: StreamBuilder<dynamic>(
-        stream: HiveService.watchPendingExpenses(),
-        builder: (context, _) {
-          final pending = HiveService.getAllPendingExpenses()
-            ..sort((a, b) => b.date.compareTo(a.date));
-
-          if (pending.isEmpty) {
-            return Center(
+      body: _pending.isEmpty
+          ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -63,28 +92,24 @@ class PendingExpensesPage extends StatelessWidget {
                   const SizedBox(height: 6),
                   const Text(
                     'No pending SMS-detected expenses.',
-                    style:
-                        TextStyle(fontSize: 14, color: Color(0xFF888888)),
+                    style: TextStyle(fontSize: 14, color: Color(0xFF888888)),
                   ),
                 ],
               ),
-            );
-          }
-
-          return ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-            itemCount: pending.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
-            itemBuilder: (context, index) {
-              final expense = pending[index];
-              return _PendingCard(
-                expense: expense,
-                timeAgo: _timeAgo(expense.date),
-              );
-            },
-          );
-        },
-      ),
+            )
+          : ListView.separated(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              itemCount: _pending.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 12),
+              itemBuilder: (context, index) {
+                final expense = _pending[index];
+                return _PendingCard(
+                  expense: expense,
+                  timeAgo: _timeAgo(expense.date),
+                );
+              },
+            ),
     );
   }
 }
@@ -121,8 +146,8 @@ class _PendingCard extends StatelessWidget {
               children: [
                 // SMS icon badge
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: const Color(0xFF667eea).withOpacity(0.1),
                     borderRadius: BorderRadius.circular(6),
